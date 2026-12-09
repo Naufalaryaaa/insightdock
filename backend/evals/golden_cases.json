@@ -1,0 +1,32 @@
+[
+  {
+    "id": "sql-01",
+    "question": "What is the total revenue per category across Q4 2026?",
+    "expected_route": "sql_only",
+    "expected_keywords": ["Electronics", "Home Office"]
+  },
+  {
+    "id": "sql-02",
+    "question": "Show monthly Electronics revenue trend from September to December 2026.",
+    "expected_route": "sql_only",
+    "expected_keywords": ["2026-11", "2026-12"]
+  },
+  {
+    "id": "rag-01",
+    "question": "What corrective actions were taken to prevent future chipset shortages?",
+    "expected_route": "rag_only",
+    "expected_keywords": ["Penang", "30 days"]
+  },
+  {
+    "id": "rag-02",
+    "question": "Which supplier caused the November customs clearance backlog?",
+    "expected_route": "rag_only",
+    "expected_keywords": ["Shenzhen", "November"]
+  },
+  {
+    "id": "hybrid-01",
+    "question": "Why did Electronics revenue drop in November 2026 and what was the exact revenue figure?",
+    "expected_route": "hybrid",
+    "expected_keywords": ["Shenzhen", "2725"]
+  }
+]

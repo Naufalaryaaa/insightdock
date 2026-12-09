@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <rect x="1" y="1" width="30" height="30" rx="8" fill="#09090B" stroke="#27272A" stroke-width="1.5"/>
+  <!-- Stylized Dock Frame + Rising Insight Bars -->
+  <rect x="7.5" y="17.5" width="3.5" height="6.5" rx="1.2" fill="#FFFFFF"/>
+  <rect x="13" y="13" width="3.5" height="11" rx="1.2" fill="#FFFFFF"/>
+  <rect x="18.5" y="9" width="3.5" height="15" rx="1.2" fill="#3B82F6"/>
+  <!-- Insight Spark Dot -->
+  <circle cx="24.5" cy="9.5" r="2" fill="#60A5FA"/>
+</svg>
