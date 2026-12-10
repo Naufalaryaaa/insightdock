@@ -1,24 +1,46 @@
 # InsightDock AI — Unified Document & Data Analytics Copilot
 
 > **Fullstack + AI Engineer Portfolio Project**  
-> One AI workspace to query **unstructured documents** (PDF/Markdown via Hybrid RAG with grounded citations) and **structured tabular data** (CSV via safe Text-to-SQL with auto-charts & self-correction) using an **Agentic Query Router**.
+> One AI workspace to query **unstructured documents** (PDF, DOCX, Markdown, TXT, Web URLs via Hybrid RAG with grounded citations) and **structured tabular data** (CSV, TSV, Excel, JSON via safe Text-to-SQL with auto-charts & self-correction) using an **Agentic Query Router**.
+
+### Live Demo
+
+**Try it live (no sign-up required — click _Continue with Guest Demo_):**  
+**[https://insightdock-ai.vercel.app](https://insightdock-ai.vercel.app)**
+
+---
+
+## Screenshots
+
+### Landing & Instant Guest Workspace
+![InsightDock AI Landing Page](./docs/screenshots/landing.png)
+
+### Multi-Format Workspace & Demo Packs
+![InsightDock AI Workspace Home](./docs/screenshots/workspace-home.png)
+
+### Hybrid RAG + Text-to-SQL Copilot Response
+![InsightDock AI Hybrid Answer](./docs/screenshots/copilot-answer.png)
+
+### Interactive SQL Results, Grounded Sources & Follow-Ups
+![InsightDock AI Sources and Follow-Ups](./docs/screenshots/copilot-chart-sources.png)
 
 ---
 
 ## Key Features
 
-- **Workspace & One-Click Guest Demo:** Multi-workspace isolation with JWT authentication plus instant guest mode so reviewers can try the app without registration.
+- **Multi-Workspace & One-Click Guest Demo:** Workspace isolation with JWT authentication, email sign-up/sign-in, and instant guest mode so reviewers can test all features immediately.
 - **Document Copilot (Hybrid RAG):**
-  - Async PDF/TXT/Markdown ingestion via Redis + ARQ background worker.
+  - Supports **PDF, DOCX, Markdown, TXT**, and **Web URL** ingestion (SSRF-protected) with side-by-side **Document Comparison**.
   - Hybrid retrieval combining `pgvector` semantic similarity + PostgreSQL `tsvector` full-text search using **Reciprocal Rank Fusion (RRF)**.
-  - Grounded inline citations (`[1]`, `[2]`) linked directly to source document & page number.
+  - Clean inline citations (`[1]`, `[2]`) paired with Perplexity-style **Sources** cards that expand formatted Markdown excerpts linked directly to source document & page number.
 - **Business Analytics Copilot (Safe Text-to-SQL):**
-  - Upload CSV files to automatically infer schemas and load isolated sandbox tables.
+  - Upload **any CSV (`,` / `;`), TSV, Excel (`.xlsx`), or JSON** schema — automatic delimiter detection, dirty-data cleaning (currency/percentage/boolean normalization), statistical column profiling, and isolated SQL sandbox tables.
   - AST-level SQL validation via `sqlglot` (strict `SELECT`-only guardrail blocking `DROP`, `DELETE`, `UPDATE`, `INSERT`, `ALTER`, multi-statements).
   - Read-only execution with timeout & row limit + **self-correction loop** (up to 2 retries on SQL errors).
-  - Automatic chart recommendation (`bar`, `line`, `pie`, `kpi`, `table`) rendered with Recharts, plus *Inspect SQL* and *Export CSV*.
-- **Agentic Query Router & SSE Streaming:** Automatically classifies queries into `rag_only`, `sql_only`, or `hybrid` and streams real-time step updates and tokens over Server-Sent Events (SSE).
-- **AI Observability & Evaluation Suite:** Tracks latency, token usage, estimated cost, route distribution, and includes a golden evaluation script (`backend/evals/run_evals.py`).
+  - Interactive chart switcher (`Bar`, `Line`, `Pie`, `Table`) rendered with Recharts, **Live SQL Sandbox editor**, **Pin to Dashboard**, and **CSV / Markdown export**.
+- **Agentic Query Router, Memory & SSE Streaming:** Classifies queries into `rag_only`, `sql_only`, or `hybrid`, maintains multi-turn conversational memory, streams real-time tokens via SSE, and generates contextual **follow-up questions**.
+- **AI Observability & Live Security Benchmark:** Tracks latency, token usage, estimated cost, route distribution, and runs a live 10-case AI & SQL Guardrail benchmark directly from the UI (plus CLI script `backend/evals/run_evals.py`).
+- **Responsive Desktop & Mobile UI:** Clean dark workspace with collapsible slide-over drawer on mobile devices.
 
 ---
 
@@ -26,15 +48,14 @@
 
 ```mermaid
 flowchart TD
-    User["User (Browser)"] --> FE["Frontend: Next.js + TypeScript + Tailwind"]
-    FE -->|"REST API & SSE Stream"| API["Backend: FastAPI (Python)"]
+    User["User (Browser / Mobile)"] --> FE["Frontend: Next.js 15 + TypeScript + Tailwind"]
+    FE -->|"REST API & SSE Stream"| API["Backend: FastAPI (Python 3.12)"]
 
     API --> Router["Agentic Query Router (Gemini)"]
-    Router --> RAG["Hybrid RAG Service (pgvector + tsvector)"]
-    Router --> SQL["Text-to-SQL Agent (sqlglot Guardrail + Retry)"]
-    API --> Queue["Redis Queue (ARQ)"]
-    Queue --> Worker["Ingestion Worker"]
-    Worker --> PG["PostgreSQL + pgvector"]
+    Router --> RAG["Hybrid RAG Service (pgvector + tsvector RRF)"]
+    Router --> SQL["Text-to-SQL Agent (sqlglot Guardrail + Self-Retry)"]
+    API --> Queue["Inline (Vercel) / Redis ARQ Worker (Docker)"]
+    Queue --> PG["PostgreSQL + pgvector (Neon / Local)"]
     RAG --> PG
     SQL -->|"Read-Only + Timeout"| PG
     Router --> Gemini["Google Gemini API (google-genai)"]
@@ -48,10 +69,10 @@ See the full architecture, ERD, and roadmap in [docs/BLUEPRINT.md](./docs/BLUEPR
 
 ## Tech Stack
 
-- **Frontend:** Next.js 15 (App Router), TypeScript, Tailwind CSS, Recharts, Lucide Icons
-- **Backend:** FastAPI, Python 3.12, SQLAlchemy 2.0 (async), Pydantic v2, `google-genai`, `sqlglot`, `pymupdf`, `pandas`
-- **Database & Queue:** PostgreSQL 16 + `pgvector`, Redis 7 + ARQ
-- **Infra & Testing:** Docker Compose, `pytest`, GitHub Actions CI
+- **Frontend:** Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS, Recharts, `react-markdown`, Lucide Icons
+- **Backend:** FastAPI, Python 3.12, SQLAlchemy 2.0 (async), Pydantic v2, `google-genai`, `sqlglot`, `pymupdf`, `python-docx`, `openpyxl`, `pandas`
+- **Database & Queue:** PostgreSQL 16 + `pgvector` (Neon Serverless in production), Redis 7 + ARQ (local worker)
+- **Deployment & CI:** Vercel Services (Next.js + FastAPI Fluid Compute), Docker Compose, `pytest`, GitHub Actions CI
 
 ---
 
@@ -59,6 +80,8 @@ See the full architecture, ERD, and roadmap in [docs/BLUEPRINT.md](./docs/BLUEPR
 
 1. **Clone & configure environment**
    ```bash
+   git clone https://github.com/Naufalaryaaa/insightdock.git
+   cd insightdock
    cp .env.example .env
    # Add your GEMINI_API_KEY in .env
    ```
