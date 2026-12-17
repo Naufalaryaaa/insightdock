@@ -8,6 +8,9 @@
 **Try it live (no sign-up required — click _Continue with Guest Demo_):**  
 **[https://insightdock-ai.vercel.app](https://insightdock-ai.vercel.app)**
 
+**Live LLM Observability & Evals (Probe):**  
+**[https://probe-eval.vercel.app](https://probe-eval.vercel.app)** ([Repo](https://github.com/Naufalaryaaa/probe)) — live traces & CI eval diffs from InsightDock AI.
+
 ---
 
 ## Screenshots
