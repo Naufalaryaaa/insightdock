@@ -6,6 +6,7 @@ from google.genai import types
 from pydantic import BaseModel
 
 from app.core.config import get_settings
+from app.core.telemetry import current_span, trace
 
 T = TypeVar("T", bound=BaseModel)
 settings = get_settings()
@@ -35,7 +36,13 @@ class GeminiClient:
         self.embedding_model = settings.gemini_embedding_model
         self.embedding_dim = settings.embedding_dimension
 
+    @trace(kind="llm", name="gemini.embed_texts", capture_input=False, capture_output=False)
     def embed_texts(self, texts: list[str]) -> list[list[float]]:
+        current_span().set(
+            model=self.embedding_model,
+            text_count=len(texts),
+            dimension=self.embedding_dim,
+        )
         if not texts:
             return []
         embeddings: list[list[float]] = []
@@ -51,6 +58,7 @@ class GeminiClient:
                 embeddings.append(list(item.values))
         return embeddings
 
+    @trace(kind="llm", name="gemini.generate_structured", capture_input=True, capture_output=False)
     def generate_structured(
         self,
         prompt: str,
@@ -73,8 +81,17 @@ class GeminiClient:
         prompt_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
         completion_tokens = int(getattr(usage, "candidates_token_count", 0) or 0)
         parsed = response_schema.model_validate_json(response.text)
+        current_span().set(response_schema=response_schema.__name__, temperature=temperature)
+        current_span().set_llm_usage(
+            self.chat_model,
+            prompt_tokens,
+            completion_tokens,
+            cost_usd=estimate_cost_usd(prompt_tokens, completion_tokens),
+        )
+        current_span().set_output(parsed.model_dump(mode="json"))
         return parsed, prompt_tokens, completion_tokens
 
+    @trace(kind="llm", name="gemini.stream_text", capture_input=True, capture_output=False)
     async def stream_text(
         self,
         prompt: str,
@@ -88,6 +105,7 @@ class GeminiClient:
         )
         prompt_tokens = 0
         completion_tokens = 0
+        emitted: list[str] = []
         stream = self.client.models.generate_content_stream(
             model=self.chat_model,
             contents=prompt,
@@ -95,6 +113,7 @@ class GeminiClient:
         )
         for chunk in stream:
             if chunk.text:
+                emitted.append(chunk.text)
                 yield {"type": "token", "text": chunk.text}
             if getattr(chunk, "usage_metadata", None):
                 usage = chunk.usage_metadata
@@ -102,6 +121,14 @@ class GeminiClient:
                 completion_tokens = int(
                     getattr(usage, "candidates_token_count", completion_tokens) or 0
                 )
+        current_span().set(temperature=temperature)
+        current_span().set_llm_usage(
+            self.chat_model,
+            prompt_tokens,
+            completion_tokens,
+            cost_usd=estimate_cost_usd(prompt_tokens, completion_tokens),
+        )
+        current_span().set_output("".join(emitted))
         yield {
             "type": "usage",
             "prompt_tokens": prompt_tokens,

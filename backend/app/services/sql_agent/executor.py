@@ -7,6 +7,7 @@ from sqlalchemy import text
 
 from app.core.config import get_settings
 from app.core.database import engine, readonly_engine
+from app.core.telemetry import current_span, trace
 from app.models.entities import Dataset
 from app.schemas.api import ChartConfig, SqlArtifact
 from app.services.gemini_client import GeminiClient
@@ -118,6 +119,7 @@ async def execute_user_sandbox_sql(
         )
 
 
+@trace(kind="tool", name="sql_agent.run_text_to_sql", capture_input=False, capture_output=False)
 async def run_text_to_sql(
     question: str,
     datasets: list[Dataset],
@@ -126,6 +128,11 @@ async def run_text_to_sql(
     """Generate, validate, execute, and self-correct a PostgreSQL query."""
     gemini = GeminiClient()
     allowed_tables = {ds.physical_table_name for ds in datasets}
+    current_span().set(
+        question=question,
+        dataset_count=len(datasets),
+        allowed_tables=sorted(allowed_tables),
+    )
     schema_context = _format_datasets_context(datasets)
 
     system_prompt = (
@@ -192,6 +199,12 @@ async def run_text_to_sql(
                 retries=attempt,
                 chart=chart,
             )
+            current_span().set(
+                retries=attempt,
+                row_count=len(rows),
+                chart_type=generated.chart_type,
+            )
+            current_span().set_output({"sql": safe_sql, "row_count": len(rows), "columns": columns})
             return artifact, total_prompt_tokens, total_completion_tokens
         except (SqlGuardrailError, Exception) as exc:
             last_error = str(exc)
@@ -201,4 +214,6 @@ async def run_text_to_sql(
         retries=settings.sql_max_retries,
         error=f"SQL execution failed after {settings.sql_max_retries + 1} attempts: {last_error}",
     )
+    current_span().set(retries=settings.sql_max_retries, sql_error=failed_artifact.error)
+    current_span().set_output({"sql": last_sql, "error": failed_artifact.error})
     return failed_artifact, total_prompt_tokens, total_completion_tokens

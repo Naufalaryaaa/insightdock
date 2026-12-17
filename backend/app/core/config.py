@@ -43,6 +43,12 @@ class Settings(BaseSettings):
     sql_timeout_ms: int = 5000
     sql_max_retries: int = 2
 
+    # Probe LLM Observability (optional)
+    probe_api_key: str = ""
+    probe_endpoint: str = "http://localhost:8100"
+    probe_project: str = "insightdock"
+    probe_enabled: bool = True
+
     @property
     def is_serverless(self) -> bool:
         return bool(os.getenv("VERCEL"))

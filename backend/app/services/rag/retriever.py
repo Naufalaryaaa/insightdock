@@ -4,6 +4,7 @@ from uuid import UUID
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.telemetry import current_span, trace
 from app.schemas.api import CitationItem
 from app.services.gemini_client import GeminiClient
 
@@ -37,12 +38,14 @@ def reciprocal_rank_fusion(
     return merged
 
 
+@trace(kind="retrieval", name="rag.hybrid_retrieve", capture_input=False, capture_output=False)
 async def hybrid_retrieve(
     db: AsyncSession,
     workspace_id: UUID,
     query: str,
     top_k: int = 5,
 ) -> list[CitationItem]:
+    current_span().set(query=query, top_k=top_k, workspace_id=str(workspace_id))
     gemini = GeminiClient()
     query_vec = (await asyncio.to_thread(gemini.embed_texts, [query]))[0]
     vec_literal = "[" + ",".join(f"{x:.6f}" for x in query_vec) + "]"
@@ -103,7 +106,7 @@ async def hybrid_retrieve(
     fts_rows = [dict(r._mapping) for r in fts_res.fetchall()]
     merged = reciprocal_rank_fusion(vector_rows, fts_rows, top_n=top_k)
 
-    return [
+    citations = [
         CitationItem(
             index=idx,
             document_id=item["document_id"],
@@ -114,3 +117,12 @@ async def hybrid_retrieve(
         )
         for idx, item in enumerate(merged, start=1)
     ]
+    current_span().set(
+        vector_hits=len(vector_rows),
+        fts_hits=len(fts_rows),
+        returned_hits=len(citations),
+    )
+    current_span().set_output(
+        [{"filename": c.filename, "page": c.page_number, "score": c.score} for c in citations]
+    )
+    return citations

@@ -6,14 +6,19 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1 import auth, chat, datasets, documents, metrics, workspaces
 from app.core.config import get_settings
 from app.core.database import init_db
+from app.core.telemetry import flush_telemetry, init_telemetry
 
 settings = get_settings()
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    init_telemetry(settings)
     await init_db()
-    yield
+    try:
+        yield
+    finally:
+        flush_telemetry()
 
 
 app = FastAPI(

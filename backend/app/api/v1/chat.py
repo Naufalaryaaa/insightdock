@@ -1,3 +1,4 @@
+import asyncio
 import json
 from uuid import UUID
 
@@ -7,7 +8,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import get_owned_workspace
+from app.core.config import get_settings
 from app.core.database import get_db
+from app.core.telemetry import flush_telemetry
 from app.models.entities import ChatMessage, ChatSession, Workspace
 from app.schemas.api import ChatMessageResponse, ChatRequest, ChatSessionResponse
 from app.services.router_agent import AgenticRouter
@@ -109,10 +112,14 @@ async def stream_chat(
 
     async def event_generator():
         yield f"data: {json.dumps({'type': 'session', 'session_id': str(session.id)})}\n\n"
-        async for event in agent.stream_answer(
-            question=payload.message, force_route=payload.force_route
-        ):
-            yield f"data: {json.dumps(event, default=str)}\n\n"
+        try:
+            async for event in agent.stream_answer(
+                question=payload.message, force_route=payload.force_route
+            ):
+                yield f"data: {json.dumps(event, default=str)}\n\n"
+        finally:
+            if get_settings().is_serverless:
+                await asyncio.to_thread(flush_telemetry)
 
     return StreamingResponse(
         event_generator(),

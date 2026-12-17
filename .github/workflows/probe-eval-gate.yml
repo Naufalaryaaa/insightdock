@@ -1,0 +1,102 @@
+name: Probe AI Quality Gate
+
+on:
+  pull_request:
+    paths:
+      - "backend/app/services/**"
+      - "backend/evals/**"
+      - ".github/workflows/probe-eval-gate.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  probe-eval-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install InsightDock dependencies
+        working-directory: backend
+        run: pip install -r requirements.txt
+
+      - name: Install Probe CLI
+        env:
+          PROBE_SDK_SPEC: ${{ vars.PROBE_SDK_SPEC }}
+        run: pip install "${PROBE_SDK_SPEC:-git+https://github.com/Naufalaryaaa/probe.git#subdirectory=sdk/python}"
+
+      - name: Run Probe Quality Gate
+        id: eval_gate
+        working-directory: backend
+        env:
+          PROBE_ENDPOINT: ${{ vars.PROBE_ENDPOINT }}
+          PROBE_API_KEY: ${{ secrets.PROBE_API_KEY }}
+          PROBE_PROJECT: insightdock
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          INSIGHTDOCK_WORKSPACE_ID: ${{ vars.INSIGHTDOCK_WORKSPACE_ID }}
+        run: |
+          set +e
+          CMD=(
+            probe eval run
+            --dataset evals/golden_cases.json
+            --target evals.ci_target:evaluate_case
+            --scorers route_match,contains_keywords
+            --fail-under 0.85
+            --metric overall_score
+            --name "pr-${{ github.event.pull_request.number || github.run_number }}"
+            --project insightdock
+            --prompt-version "${{ github.sha }}"
+            --markdown-out /tmp/probe-eval-report.md
+            --json-out /tmp/probe-eval-report.json
+          )
+          if [ -z "$PROBE_API_KEY" ]; then
+            CMD+=(--no-upload)
+          fi
+          "${CMD[@]}"
+          EXIT_CODE=$?
+          echo "exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Post Eval Diff on Pull Request
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const body = fs.readFileSync('/tmp/probe-eval-report.md', 'utf8');
+            const marker = '<!-- probe-eval-gate -->';
+            const { data: comments } = await github.rest.issues.listComments({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+            });
+            const existing = comments.find((c) => c.body && c.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body,
+              });
+            }
+
+      - name: Fail if Score Below Threshold
+        run: |
+          if [ "${{ steps.eval_gate.outputs.exit_code }}" != "0" ]; then
+            echo "InsightDock AI quality gate failed (< 0.85)."
+            exit 1
+          fi
